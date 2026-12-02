@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Sony IMX708 (Raspberry Pi Camera Module 3).
+ *
+ * The module has its own 24 MHz oscillator and regulators; the connector's
+ * CAM_GPIO pin enables them, which the driver drives as "reset". The lens
+ * actuator (DW9817 at 0x0c) is not described: the T3 kernel has no driver
+ * for it, so the lens stays at its rest position.
+ * Binding: Documentation/devicetree/bindings/media/i2c/sony,imx708.yaml in
+ * the Raspberry Pi kernel.
+ */
+
+&{/} {
+	CAM_LABEL(imx708_inclk): CAM_LABEL(imx708_inclk) {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+	};
+};
+
+&CAM_I2C {
+	CAM_LABEL(imx708): sensor@1a {
+		compatible = "sony,imx708";
+		reg = <0x1a>;
+
+		clocks = <&CAM_LABEL(imx708_inclk)>;
+		clock-names = "inclk";
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&CAM_GPIO_PINCTRL>;
+		reset-gpios = <&CAM_GPIO_CTRL CAM_GPIO GPIO_ACTIVE_HIGH>;
+
+		port {
+			CAM_SENSOR_EP: endpoint {
+				remote-endpoint = <&CAM_RX_EP>;
+				/* The driver accepts 447, 450 and 453 MHz */
+				link-frequencies = /bits/ 64 <CAM_LINK_FREQ>;
+				clock-lanes = <0>;
+				data-lanes = <CAM_DATA_LANES>;
+#ifdef CAM_CLOCK_NONCONTINUOUS
+				clock-noncontinuous;
+#endif
+			};
+		};
+	};
+};

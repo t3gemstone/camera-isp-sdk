@@ -60,6 +60,7 @@ for where each piece plugs into TI's stack.
 | `imx219` | Raspberry Pi Camera v2 | `imx219` | 1920x1080@30 RAW10 | TI's, already on the image | supported |
 | `imx230` | Arducam Pivariety IMX230 | `arducam-pivariety`| 1920x1080@30 RAW10 | imx230-dcc-profile + TI gamma, black level 64; colour not tuned | supported |
 | `imx477` | Raspberry Pi HQ Camera | [`sensors/imx477/driver`](sensors/imx477/driver) | 1920x1080@50 RAW12 | bootstrapped, not tuned | experimental |
+| `imx708` | Raspberry Pi Camera Module 3 | [`sensors/imx708/driver`](sensors/imx708/driver) | 1536x864@60 RAW10 | bootstrapped from imx230; colour matrix from the Raspberry Pi tuning, gamma tuned, AWB imx230's | supported |
 | `ov5647` | Raspberry Pi Camera v1.3 | `kernel-module-ov5647-6.12.24-ti` | 1920x1080@30 RAW10 | bootstrapped from imx230, black level 16; colour not tuned | supported |
 
 *supported*: verified end to end on a board. *experimental*: builds and passes
@@ -249,6 +250,11 @@ Run on a board (T3 Gemstone O1, Edge AI 11.0):
   colour bar pattern confirms the BGGR order through the ISP; with imx230's
   RGGB demosaic red and blue swap. See
   [sensors/ov5647/README.md](sensors/ov5647/README.md). (2026-10-16)
+- IMX708 end to end on CSI0: `doctor`, `setup`, RAW capture, `tiovxisp` at
+  60.3 fps for about 0.15 core, AE driving exposure and gain. The demosaic
+  needs BGGR phases with the RGGB the driver reports (`[dcc] cfa`), checked
+  with red and blue objects; the sensor's test patterns mislead here. See
+  [sensors/imx708/README.md](sensors/imx708/README.md). (2026-12-01)
 
 Not yet run on a board: IMX477, which stays *experimental*.
 

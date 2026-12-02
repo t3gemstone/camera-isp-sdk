@@ -17,7 +17,7 @@ A sensor ships three bundles in `/opt/imaging/<id>/linear/`:
 | `VISS_BLC` black level | sensor, **bit depth** | `dcoffset_clamp_value` = −black level in input units: IMX219 −64 (10-bit), IMX390 −240, IMX477 −256 (12-bit). 0 leaves black lifted. |
 | `VISS_RAWFE_DECOMPAND` | **bit depth** | TI's 10-bit tuning expands to 16 bits through a LUT (`lut_remap_10bto16b.txt`); its 12-bit linear tuning disables the block. |
 | `VISS_H3A_MUX_LUTS_CFG` | **bit depth** | Maps the pipeline data to the 10-bit H3A input: `lut_remap_16bto10b.txt` after 10-bit expansion, `lut_h3a_12b_to_10b.txt` for 12-bit. |
-| `VISS_CFA` | **bit depth**, **Bayer order** | Demosaic coefficients, a 6x6 kernel per phase of the 2x2 Bayer cell, and the CFA input LUT. `camera-isp-sdk dcc fit-cfa` moves the kernels to the phases of `[mode] code`. |
+| `VISS_CFA` | **bit depth**, **Bayer order** | Demosaic coefficients, a 6x6 kernel per phase of the 2x2 Bayer cell, and the CFA input LUT. `camera-isp-sdk dcc fit-cfa` moves the kernels to the phases of `[mode] code` (or of `[dcc] cfa`). |
 | `VISS_NSF4` | sensor noise, **bit depth** | Noise thresholds are in pipeline units. |
 | `VISS_H3A_AEWB_CFG` | **frame size** | Statistics windows in pixels; `camera-isp-sdk dcc fit-h3a` recomputes them. |
 | `VISS_RGB2RGB` | sensor colour response | Colour correction matrix, from a colour chart. |

@@ -481,10 +481,11 @@ def check_sources(sensor):
         except DccError as e:
             warnings.append(f"{e}; check the colours on the board")
             bayer = None
-        if bayer and bayer != sensor.mode.bayer:
-            errors.append(f"{path.name}: the CFA coefficients are for {bayer.upper()}, [mode] code "
-                          f"{sensor.mode.code} is {sensor.mode.bayer.upper()}; the demosaic would take "
-                          f"colours from the wrong pixels (run 'camera-isp-sdk dcc fit-cfa {sensor.id}')")
+        if bayer and bayer != sensor.cfa_bayer:
+            wanted = (f"[dcc] cfa is {sensor.cfa_bayer.upper()}" if sensor.dcc_cfa else
+                      f"[mode] code {sensor.mode.code} is {sensor.mode.bayer.upper()}")
+            errors.append(f"{path.name}: the CFA coefficients are for {bayer.upper()}, {wanted}; the demosaic "
+                          f"would take colours from the wrong pixels (run 'camera-isp-sdk dcc fit-cfa {sensor.id}')")
     return errors, warnings
 
 

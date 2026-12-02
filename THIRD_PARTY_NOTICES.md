@@ -19,6 +19,12 @@
   * `sensors/ov5647/dcc/linear/` from `sensors/imx230/dcc/linear/`, with the
     camera module ID, the black level and the phases of the CFA
     coefficients changed.
+  * `sensors/imx708/dcc/linear/` from `sensors/imx230/dcc/linear/`, with the
+    camera module ID, the H3A grid and the phases of the CFA coefficients
+    changed, except `imx708_viss_otf_dpc.xml`, whose values are TI's
+    `sensor_drv/src/imx219/dcc_xmls/linear_10b/` defect pixel correction,
+    and `lut_viss_fcc_gamma.txt`, TI's IMX219 10-bit gamma LUT with a black
+    clip and a contrast curve applied.
 
   They remain subject to TI's terms for that repository.
 * **DCC host tools** (`dcc_gen_linux`, `dcc_bin2c`) are downloaded from the
@@ -36,6 +42,16 @@
 of [raspberrypi/linux](https://github.com/raspberrypi/linux) (rpi-6.12.y,
 commit 43c132e8863c), Copyright (C) 2020 Raspberry Pi (Trading) Ltd,
 GPL-2.0. The changes are listed at the top of the file.
+
+`sensors/imx708/driver/imx708.c` is derived from `drivers/media/i2c/imx708.c`
+of [raspberrypi/linux](https://github.com/raspberrypi/linux) (rpi-6.12.y,
+commit 6b7a0deb1c50), Copyright (C) 2022 Raspberry Pi Ltd, GPL-2.0. The
+changes are listed at the top of the file.
+
+The colour matrix in `sensors/imx708/dcc/linear/imx708_rgb2rgb_dcc.xml` is
+computed from the `rpi.ccm` table of `src/ipa/rpi/vc4/data/imx708.json` in
+[raspberrypi/libcamera](https://github.com/raspberrypi/libcamera) (commit
+9f4754cbc6f9), Copyright (C) Raspberry Pi Ltd, BSD-2-Clause.
 
 ## Linux
 

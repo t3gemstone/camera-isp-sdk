@@ -34,7 +34,7 @@ The mode `camera-isp-sdk setup` configures and the ISP is tuned for.
 | Key | Required | Meaning |
 |-----|----------|---------|
 | `width`, `height` | yes | Output size of the sensor. The width must be a multiple of 8 for RAW10/RAW12 and of 16 for RAW8 (capture DMA). |
-| `code` | yes | Media bus code as `media-ctl` spells it: `S{BGGR,GBRG,GRBG,RGGB}{8,10,12}_1X{8,10,12}`. Gives the Bayer order and bit depth; the demosaic (CFA) tuning must be for the same order (`camera-isp-sdk dcc fit-cfa`). |
+| `code` | yes | Media bus code as `media-ctl` spells it: `S{BGGR,GBRG,GRBG,RGGB}{8,10,12}_1X{8,10,12}`. Gives the Bayer order and bit depth; the demosaic (CFA) tuning must be for the same order (`camera-isp-sdk dcc fit-cfa`), unless `[dcc] cfa` says otherwise. |
 | `fps` | | Frame rate, default 30. Used for bandwidth and exposure checks and for the GStreamer caps. `setup` warns when the driver's timing (`PIXEL_RATE`, `HBLANK`, `VBLANK`) gives a rate more than 5% off. |
 | `vblank` | | `V4L2_CID_VBLANK` that `setup` sets after the format, which resets it to the driver's default. Set it when that default does not give `fps`: frame lines = `PIXEL_RATE` / (fps × (width + `HBLANK`)), `vblank` = frame lines − height. |
 
@@ -74,6 +74,7 @@ such as TI's IMX219 tuning).
 |-----|----------|---------|
 | `source` | yes | Directory of the XML and LUT sources, relative to the sensor directory. |
 | `bits` | | Bit depth the sources were made for. `validate` fails if it differs from `[mode]`. |
+| `cfa` | | Bayer order (`BGGR`, `GBRG`, `GRBG`, `RGGB`) the demosaic (CFA) coefficients are for, when it is not `[mode] code`'s. `validate` and `dcc fit-cfa` use it instead of `code`. Only for a sensor whose colours were found right that way on the board; `code` still goes to the driver and to `tiovxisp`, which takes the phase of its 2A statistics from it. |
 | `viss` | yes | XML files of the VISS bundle (`dcc_viss.bin`). |
 | `2a` | yes | XML files of the 2A bundle (`dcc_2a.bin`): AWB tuning and the H3A grid. |
 | `ldc` | | XML files of the LDC bundle (`dcc_ldc.bin`). |

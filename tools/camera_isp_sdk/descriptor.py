@@ -28,6 +28,8 @@ SENSOR_PATH_ENV = "CAMERA_ISP_SDK_SENSOR_PATH"
 SENSOR_OVERRIDE_DIR = "/etc/camera-isp-sdk/sensors"
 SENSOR_PATH_DEFAULT = f"{SENSOR_OVERRIDE_DIR}:/usr/share/camera-isp-sdk/sensors"
 
+BAYER_ORDERS = ("bggr", "gbrg", "grbg", "rggb")
+
 # media bus code -> (bayer order, bits per pixel)
 MBUS_CODES = {}
 for _bits in (8, 10, 12):
@@ -102,10 +104,17 @@ class Sensor:
     exposure_model: str
     gain_model: str
     notes: list = field(default_factory=list)
+    # [dcc] cfa; None when the demosaic follows [mode] code
+    dcc_cfa: str | None = None
 
     @property
     def dir(self):
         return self.path.parent
+
+    @property
+    def cfa_bayer(self):
+        """Bayer order the demosaic (CFA) coefficients must be for."""
+        return self.dcc_cfa or self.mode.bayer
 
     @property
     def has_ldc(self):
@@ -114,6 +123,16 @@ class Sensor:
     def dcc_path(self, bundle):
         name = self.dcc_files.get(bundle)
         return f"{self.dcc_dir}/{name}" if name else None
+
+
+def _cfa(conf):
+    order = conf.str("dcc", "cfa")
+    if order is None:
+        return None
+    if order.lower() not in BAYER_ORDERS:
+        raise ConfError(f"{conf.path}: [dcc] cfa: expected one of {', '.join(o.upper() for o in BAYER_ORDERS)}, "
+                        f"got '{order}'")
+    return order.lower()
 
 
 def _ae(conf):
@@ -265,6 +284,7 @@ def load(path):
         exposure_model=_exposure(conf),
         gain_model=_gain(conf),
         notes=conf.list("sensor", "notes"),
+        dcc_cfa=_cfa(conf) if dcc_source else None,
     )
     return sensor
 

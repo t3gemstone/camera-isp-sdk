@@ -134,6 +134,17 @@ class DescriptorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ConfError, r"\[dcc\] ldc lists none"):
             descriptor.load(write_sensor(tmp, text, "imx477"))
 
+    def test_dcc_cfa(self):
+        text = (ROOT / "sensors/imx477/sensor.conf").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            s = descriptor.load(write_sensor(tmp, text, "imx477"))
+            self.assertIsNone(s.dcc_cfa)
+            self.assertEqual(s.cfa_bayer, "rggb")
+            s = descriptor.load(write_sensor(tmp, text.replace("[dcc]", "[dcc]\ncfa=BGGR"), "imx477"))
+            self.assertEqual((s.dcc_cfa, s.cfa_bayer, s.mode.bayer), ("bggr", "bggr", "rggb"))
+            with self.assertRaisesRegex(ConfError, r"\[dcc\] cfa"):
+                descriptor.load(write_sensor(tmp, text.replace("[dcc]", "[dcc]\ncfa=BGRG"), "imx477"))
+
     def test_vblank(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(descriptor.load(write_sensor(tmp, MINIMAL)).mode.vblank)
@@ -190,6 +201,13 @@ class ChecksTest(unittest.TestCase):
     def test_cfa_bayer_order(self):
         errors, _ = checks.check(self.sensor(code="SBGGR12_1X12"), BOARD)
         self.assertTrue(any("CFA coefficients are for RGGB" in e and "fit-cfa" in e for e in errors), errors)
+
+    def test_cfa_bayer_order_from_dcc_cfa(self):
+        s = self.sensor(code="SBGGR12_1X12")
+        errors, _ = checks.check(replace(s, dcc_cfa="rggb"), BOARD)
+        self.assertFalse(any("CFA coefficients" in e for e in errors), errors)
+        errors, _ = checks.check(replace(self.sensor(), dcc_cfa="bggr"), BOARD)
+        self.assertTrue(any("CFA coefficients are for RGGB, [dcc] cfa is BGGR" in e for e in errors), errors)
 
     def test_missing_port_header(self):
         ports = {**BOARD.ports, "csi0": replace(BOARD.ports["csi0"], header=Path("/nonexistent/csi0.h"))}
@@ -269,6 +287,20 @@ class DccTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dcc.bootstrap(template, "newcam", 4321, tmp, 1920, 1080, "grbg")
             self.assertEqual(dcc.read_cfa_bayer(Path(tmp) / "newcam_cfa_dcc.xml"), "grbg")
+
+    def test_fit_cfa_follows_dcc_cfa(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = copy_root(tmp)
+            conf = root / "sensors/imx230/sensor.conf"
+            conf.write_text(conf.read_text().replace("[dcc]", "[dcc]\ncfa=BGGR"))
+            status, _, _ = run_cli("--root", root, "validate", "imx230")
+            self.assertEqual(status, 1)
+            status, out, _ = run_cli("--root", root, "dcc", "fit-cfa", "imx230")
+            self.assertEqual(status, 0)
+            self.assertIn("RGGB -> BGGR", out)
+            self.assertEqual(dcc.read_cfa_bayer(root / "sensors/imx230/dcc/linear/imx230_cfa_dcc.xml"), "bggr")
+            status, _, _ = run_cli("--root", root, "validate", "imx230")
+            self.assertEqual(status, 0)
 
     def test_cfa_bayer(self):
         sensors = descriptor.discover(ROOT / "sensors")

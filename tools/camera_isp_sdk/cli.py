@@ -153,13 +153,13 @@ def cmd_dcc_fit_cfa(ctx, args):
     sensor = ctx.select([args.sensor])[args.sensor]
     if sensor.dcc_source is None:
         raise ConfError(f"{sensor.id} has no [dcc] sources")
-    wanted = sensor.mode.bayer.upper()
+    wanted = sensor.cfa_bayer.upper()
     for xml in dcc.source_xmls(sensor):
         path = sensor.dcc_source / xml
         bayer = dcc.read_cfa_bayer(path)
         if bayer is None:
             continue
-        if dcc.write_cfa_bayer(path, sensor.mode.bayer):
+        if dcc.write_cfa_bayer(path, sensor.cfa_bayer):
             print(f"{path}: {bayer.upper()} -> {wanted}")
         else:
             print(f"{path}: already {wanted}")
@@ -484,7 +484,7 @@ def parser():
     s.add_argument("sensor")
     s.set_defaults(func=cmd_dcc_fit_h3a, host=True)
     s = d.add_parser("fit-cfa", help="move the CFA (demosaic) coefficients in the XML sources to "
-                                     "the Bayer order of [mode] code")
+                                     "the Bayer order of [dcc] cfa, or of [mode] code without it")
     s.add_argument("sensor")
     s.set_defaults(func=cmd_dcc_fit_cfa, host=True)
 

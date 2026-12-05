@@ -10,7 +10,10 @@ VPAC/DMA hardware; the A53 cores only run the 2A (AE/AWB) algorithms.
 import shlex
 from dataclasses import dataclass
 
-SINKS = ("display", "fake", "h264", "jpeg")
+SINKS = ("display", "fake", "h264", "jpeg", "stream")
+
+# Keyframe every 30 frames, so a viewer that connects late can start decoding
+STREAM_GOP = 30
 
 
 @dataclass
@@ -21,6 +24,7 @@ class Options:
     scale: tuple | None = None
     ldc: bool = False
     framerate: bool = True
+    port: int = 5000
 
 
 def elements(sensor, video, subdev, opts):
@@ -65,6 +69,14 @@ def elements(sensor, video, subdev, opts):
     elif opts.sink == "h264":
         chain += [["v4l2h264enc"], ["h264parse"], ["mp4mux"],
                   ["filesink", f"location={opts.output or f'{sensor.id}.mp4'}"]]
+    elif opts.sink == "stream":
+        # H.264 in MPEG-TS over TCP: the viewer connects to the board, so a
+        # firewall on the viewer's side does not block it. SPS/PPS go before
+        # every keyframe, otherwise a late viewer cannot decode
+        # ("non-existing PPS 0 referenced").
+        chain += [["v4l2h264enc", f"extra-controls=controls,video_gop_size={STREAM_GOP}"],
+                  ["h264parse", "config-interval=-1"], ["mpegtsmux"],
+                  ["tcpserversink", "host=0.0.0.0", f"port={opts.port}", "sync=false"]]
     elif opts.sink == "jpeg":
         # Keep only the last frame, after AE/AWB had time to converge.
         chain += [["jpegenc"],

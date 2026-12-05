@@ -19,6 +19,7 @@ RUN apt-get update && \
         bison \
         build-essential \
         ca-certificates \
+        cpio \
         cpp \
         curl \
         device-tree-compiler \

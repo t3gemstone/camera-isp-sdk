@@ -536,6 +536,13 @@ class PipelineTest(unittest.TestCase):
         self.assertIn("sink_0::device=/dev/v4l-imx477-subdev0", cmd)
         self.assertTrue(cmd.endswith("kmssink driver-name=tidss sync=false"))
 
+    def test_stream(self):
+        s = descriptor.discover(ROOT / "sensors")["imx477"]
+        cmd = " ".join(pipeline.command(s, "v", "s", pipeline.Options(sink="stream", port=5001)))
+        self.assertIn("v4l2h264enc extra-controls=controls,video_gop_size=30 ! "
+                      "h264parse config-interval=-1 ! mpegtsmux ! "
+                      "tcpserversink host=0.0.0.0 port=5001 sync=false", cmd)
+
     def test_ldc_requires_tuning(self):
         s = descriptor.discover(ROOT / "sensors")["imx477"]
         with self.assertRaises(ValueError):

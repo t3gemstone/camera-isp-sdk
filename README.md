@@ -59,7 +59,7 @@ for where each piece plugs into TI's stack.
 |----|--------|---------------|--------------|------------|--------|
 | `imx219` | Raspberry Pi Camera v2 | `imx219` | 1920x1080@30 RAW10 | TI's, already on the image | supported |
 | `imx230` | Arducam Pivariety IMX230 | `arducam-pivariety`| 1920x1080@30 RAW10 | imx230-dcc-profile + TI gamma, black level 64; colour not tuned | supported |
-| `imx477` | Raspberry Pi HQ Camera | [`sensors/imx477/driver`](sensors/imx477/driver) | 1920x1080@50 RAW12 | bootstrapped, not tuned | experimental |
+| `imx477` | Raspberry Pi HQ Camera | [`sensors/imx477/driver`](sensors/imx477/driver) | 1920x1080@50 RAW12 | bootstrapped from IMX390/imx230 + TI gamma, black level 256 | supported |
 | `ov5647` | Raspberry Pi Camera v1.3 | `kernel-module-ov5647-6.12.24-ti` | 1920x1080@30 RAW10 | bootstrapped from imx230, black level 16; colour not tuned | supported |
 
 *supported*: verified end to end on a board. *experimental*: builds and passes
@@ -102,11 +102,40 @@ Sensors whose driver is not in the T3 kernel (IMX477 today) carry it in
 `sensors/<id>/driver/`. Build them against the board's kernel build tree:
 
 ```bash
-🚀 distrobox:workdir> task drivers KDIR=/run/host/path/to/kernel-build
+🚀 distrobox:workdir> task drivers SENSORS=imx477 KDIR=/run/host/path/to/linux
 ```
 
 The package built next carries the modules; a driver that was not built is
 left out of it.
+
+> [!IMPORTANT]
+> The T3 image has no `imx477` module, no `kernel-module-imx477` package and
+> no kernel headers (`/lib/modules/6.12.24-ti/build` is missing), and the CI
+> package is built without `KDIR`, so **it does not contain `imx477.ko`**.
+> Without this step the IMX477 overlay loads but no sensor appears in
+> `media-ctl -p` (0 links).
+
+`KDIR` is a built T3 kernel tree: [t3gemstone/linux](https://github.com/t3gemstone/linux)
+at the commit in the board's kernel package version (`6.12.24+git1317499+53c028f880`
+→ `53c028f880`), configured with `t3_gem_o1_defconfig` and `LOCALVERSION=-ti`.
+`modules_prepare` alone is not enough: without `Module.symvers` modpost stops
+with "undefined!" symbols (and `KBUILD_MODPOST_WARN=1` leaves the module's
+`depends` empty, so `modprobe` does not load `v4l2-cci`). Build the kernel
+once (about 40 minutes); the build needs `cpio` (`CONFIG_IKHEADERS`):
+
+```bash
+git init linux && cd linux
+git remote add origin https://github.com/t3gemstone/linux.git
+git fetch --depth 1 origin 53c028f880c20d76b8f313e1b55a094bcfc8deec && git checkout FETCH_HEAD
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION=-ti t3_gem_o1_defconfig
+make -j$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION=-ti Image modules
+```
+
+Check that the module matches the board before installing it:
+`modinfo -F vermagic imx477.ko` must equal the `vermagic` of a module on the
+board, for example `modinfo -F vermagic imx219` there
+(`6.12.24-ti SMP preempt_rt mod_unload aarch64`), and `modinfo -F depends`
+must list `v4l2-cci,videodev,v4l2-fwnode,v4l2-async,mc`.
 
 #### 4. Build the package.
 
@@ -135,15 +164,22 @@ shell; without it the hardware accelerators do not work.
 
 ```bash
  sudo apt install t3-edgeai-dev
- sudo su
- source /opt/t3-edgeai-env
- tar -C / -xzf camera-isp-sdk-0.1.0-t3-gem-o1.tar.gz
- /usr/share/camera-isp-sdk/gst/build.sh
+ sudo tar -C / -xzf camera-isp-sdk-0.1.0-t3-gem-o1.tar.gz
+ sudo bash -c 'source /opt/t3-edgeai-env; /usr/share/camera-isp-sdk/gst/build.sh'
 ```
+
+Run the commands one at a time: pasted after `sudo su`, the following lines
+are read by the password prompt.
 
 The stock plugin is kept and can be restored with `--restore`. Run
 `build.sh` again after installing a package with a new plugin patch;
 `camera-isp-sdk doctor` says when.
+
+To update a board that already has a package, extract the new one over `/`
+the same way (back up `/opt/imaging/<sensor>` first if you changed it) and
+check that the tool is new, for example `camera-isp-sdk pipeline --help`
+lists `--sink stream`. The sensor drivers under `/lib/modules/.../updates/`
+are only replaced when the package carries them.
 
 #### 6. Install the drivers that are not in the image.
 
@@ -153,6 +189,18 @@ Drivers built in step 3 (IMX477) are installed by the package under
 ```bash
  sudo depmod -a
 ```
+
+A driver built on its own (not in the package) is copied there by hand:
+
+```bash
+ sudo mkdir -p /lib/modules/6.12.24-ti/updates
+ sudo cp imx477.ko /lib/modules/6.12.24-ti/updates/
+ sudo depmod -a
+ modinfo -F depends imx477      # v4l2-cci,videodev,v4l2-fwnode,v4l2-async,mc
+```
+
+After the reboot in step 7 the module loads by itself and `dmesg` shows
+`imx477 5-001a: Device found is imx477`.
 
 Drivers that are in the T3 kernel but not in the image (OV5647) are in the
 T3 package repository:
@@ -170,9 +218,17 @@ to the `overlays=` line, next to `k3-am67a-t3-gem-o1-edgeai-apps.dtbo`:
  sudo nano /boot/uEnv.txt && sudo reboot
 ```
 
+CSI0 is the connector farther from the Ethernet jack, CSI1 the closer one
+(shared with DSI0). The overlay must match the connector the cable is on;
+`sudo dmesg | grep sensor@` shows which port the sensor node is on:
+CSI0 is `i2c@20020000` and `ticsi2rx@30102000`, CSI1 is `i2c@20000000` and
+`ticsi2rx@30122000`.
+
 #### 8. Check the setup and start the camera.
 
-As root, with the Edge AI environment loaded (step 5):
+As root, with the Edge AI environment loaded (step 5), for example
+`sudo bash -c 'source /opt/t3-edgeai-env; camera-isp-sdk setup'`. `setup` is
+needed once after every boot.
 
 ```bash
  camera-isp-sdk doctor                  # checks overlay, driver, plugin, DCC IDs
@@ -180,7 +236,16 @@ As root, with the Edge AI environment loaded (step 5):
  camera-isp-sdk pipeline imx477 --run   # camera -> ISP -> HDMI/DSI display
  camera-isp-sdk pipeline imx477 --sink jpeg --output photo.jpg --run
  camera-isp-sdk pipeline imx477 --sink h264 --frames 300 --run
+ camera-isp-sdk pipeline imx477 --sink stream --run   # H.264 over TCP, port 5000
  camera-isp-sdk pipeline imx477         # print the gst-launch-1.0 command instead
+```
+
+To watch the camera on a computer without a display on the board, run the
+`--sink stream` pipeline and connect from the computer (the computer opens
+the connection, so its firewall does not block it):
+
+```bash
+ffplay -fflags nobuffer -flags low_delay tcp://192.168.7.2:5000   # board over USB-C
 ```
 
 ## Adding a sensor
@@ -215,6 +280,7 @@ and ISP tuning in [docs/tuning.md](docs/tuning.md).
 | `tools/camera_isp_sdk/` | The `camera-isp-sdk` tool (Python standard library only) |
 | `include/` | Headers for overlay fragments |
 | `docs/` | Architecture, how-tos and references |
+| `journal/` | Bring-up journals, one dated file per session; [IMX477 on a Gemstone O1](journal/2026-12-05-imx477-gemstone-o1.md) |
 | `Taskfile.yml` | Build tasks; `gst/` and `tools/` add their own (`gst:test`, `gst:check-patch`, `tools:test`) |
 | `Dockerfile`, `distrobox.ini`, `devbox.json`, `.distrobox/` | The build environment of `task box`, also used by CI |
 
@@ -249,8 +315,15 @@ Run on a board (T3 Gemstone O1, Edge AI 11.0):
   colour bar pattern confirms the BGGR order through the ISP; with imx230's
   RGGB demosaic red and blue swap. See
   [sensors/ov5647/README.md](sensors/ov5647/README.md). (2026-10-16)
-
-Not yet run on a board: IMX477, which stays *experimental*.
+- IMX477 on CSI0: driver probe, `setup`, RAW capture and `tiovxisp` at
+  50.12 fps with no dropped frames, after raising the XCLR delay to 500 ms.
+  See [sensors/imx477/README.md](sensors/imx477/README.md). (2026-11-16)
+- IMX477 again from a stock T3 image: driver built against t3gemstone/linux
+  `53c028f880` and installed under `updates/`, `doctor` clean, ISP photo,
+  `--sink stream` live view and H.264 recording at 50 fps with no drops
+  after start-up. The gamma LUT was a linear ramp and is now TI's curve; the
+  image is no longer dark. See
+  [journal/2026-12-05-imx477-gemstone-o1.md](journal/2026-12-05-imx477-gemstone-o1.md). (2026-12-05)
 
 ## Limitations
 

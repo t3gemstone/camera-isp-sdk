@@ -331,7 +331,8 @@ def cmd_pipeline(ctx, args):
     frames = args.frames
     if frames is None and args.sink == "jpeg":
         frames = 90
-    opts = pipeline.Options(sink=args.sink, output=args.output, frames=frames, scale=scale, ldc=args.ldc)
+    opts = pipeline.Options(sink=args.sink, output=args.output, frames=frames, scale=scale, ldc=args.ldc,
+                            port=args.port)
     cmd = pipeline.command(sensor, video, subdev, opts)
     if not args.run:
         print(pipeline.format_command(cmd))
@@ -542,6 +543,8 @@ def parser():
     s.add_argument("--frames", type=int)
     s.add_argument("--scale", help="WIDTHxHEIGHT through tiovxmultiscaler")
     s.add_argument("--ldc", action="store_true", help="add lens distortion correction")
+    s.add_argument("--port", type=int, default=5000,
+                   help="TCP port of --sink stream (view with: ffplay tcp://<board-ip>:PORT)")
     s.add_argument("--run", action="store_true")
     s.set_defaults(func=cmd_pipeline)
 
